@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小口集計</title>
+<style>
+:root{--g:#2f7d6d;--gl:#e6f2ef;--bd:#d5ddd9;--tx:#1d2b27;--mu:#667570;--bg:#f6f8f7;--red:#b3312a;--amb:#fff3cd}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif;color:var(--tx);background:var(--bg);font-size:16px;line-height:1.5}
+header{background:#fff;border-bottom:1px solid var(--bd);padding:10px 12px}
+h1{font-size:17px;margin:0 0 6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,input,textarea,button{font:inherit}
+select,input[type=text],input[type=date],input[type=month],input[type=number],textarea{border:1px solid var(--bd);border-radius:8px;padding:9px 10px;background:#fff;min-height:44px;max-width:100%}
+button{border:1px solid var(--g);background:#fff;color:var(--g);border-radius:8px;padding:9px 14px;min-height:44px;cursor:pointer}
+button.p{background:var(--g);color:#fff}
+button.d{border-color:var(--red);color:var(--red)}
+button.s{min-height:36px;padding:4px 10px;font-size:14px}
+nav{display:flex;background:#fff;border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:4}
+nav button{flex:1;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--mu);padding:10px 4px}
+nav button.on{color:var(--g);border-bottom-color:var(--g);font-weight:700}
+main{padding:12px;max-width:720px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:10px}
+label.f{display:block;font-size:14px;color:var(--mu);margin:10px 0 3px}
+.full{width:100%}
+.tot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.tot div{background:var(--gl);border-radius:8px;padding:6px 2px;font-size:13px}
+.tot b{display:block;font-size:16px}
+.rec{cursor:pointer}
+.rec .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.rec .sub{color:var(--mu);font-size:14px}
+.pill{display:inline-block;font-size:12px;border-radius:10px;background:var(--gl);color:var(--g);padding:0 8px;margin-left:6px}
+.item{display:grid;grid-template-columns:1fr 84px 74px 36px;gap:6px;margin-bottom:6px}
+.item input,.item select{width:100%;min-width:0}
+table.ct{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+table.ct th,table.ct td{border:1px solid var(--bd);padding:4px 6px;text-align:right}
+table.ct th{background:var(--gl);font-weight:700}
+table.ct td:first-child,table.ct th:first-child{text-align:left}
+.cash{display:grid;grid-template-columns:1fr 130px;gap:6px 10px;align-items:center;font-size:14px}
+.cash input{width:100%}
+.cash .v{text-align:right;font-weight:700}
+.warn{background:var(--amb);border-radius:8px;padding:8px 10px;font-size:14px;margin:8px 0}
+.msg{color:var(--g);font-size:14px;min-height:20px}
+.err{color:var(--red)}
+.hide{display:none}
+details{font-size:13px;color:var(--mu);margin-top:8px}
+details pre{white-space:pre-wrap;background:#f2f2f2;padding:8px;border-radius:6px}
+.radios label{margin-right:12px;white-space:nowrap}
+.radios input{min-height:auto;width:20px;height:20px;vertical-align:-4px}
+dialog{border:1px solid var(--bd);border-radius:12px;max-width:92vw;width:440px}
+.ofrow{display:flex;gap:6px;margin-bottom:6px}
+.ofrow input{flex:1}
+@media print{header,nav,.noprint,button{display:none!important}.pane{display:none!important}#pane-list{display:block!important}main{max-width:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>小口集計</h1>
+  <div class="row">
+    <select id="office" aria-label="事業所"></select>
+    <button id="office-edit" class="s">事業所を追加・変更</button>
+    <input type="month" id="month" aria-label="月">
+  </div>
+</header>
+<nav id="tabs">
+  <button data-t="add" class="on">追加</button>
+  <button data-t="list">一覧</button>
+  <button data-t="export">書き出し</button>
+  <button data-t="backup">保存・復元</button>
+</nav>
+<main>
+
+<section class="pane" id="pane-add">
+  <div class="card">
+    <div class="row">
+      <button class="p" id="b-shoot">レシートを撮る</button>
+      <button id="b-pick">写真を選ぶ</button>
+    </div>
+    <input type="file" id="f-shoot" accept="image/*" capture="environment" class="hide">
+    <input type="file" id="f-pick" accept="image/*" class="hide">
+    <div class="msg" id="ocr-msg"></div>
+    <div style="font-size:13px;color:var(--mu)">読み取りは目安です。かならず内容を見て、直してください。撮らずに、下に手で入力もできます。画像は保存しません。</div>
+    <details id="ocr-raw" class="hide"><summary>読み取った文字を見る</summary><pre id="ocr-text"></pre></details>
+  </div>
+  <div class="card">
+    <div id="edit-note" class="warn hide"></div>
+    <label class="f">日付</label>
+    <input type="date" id="r-date" class="full">
+    <label class="f">店名</label>
+    <input type="text" id="r-store" class="full" placeholder="例: ○○ドラッグ">
+    <label class="f">支払方法</label>
+    <div class="radios" id="r-pay">
+      <label><input type="radio" name="pay" value="現金" checked> 現金</label>
+      <label><input type="radio" name="pay" value="クレジット"> クレジット</label>
+      <label><input type="radio" name="pay" value="他"> 他</label>
+    </div>
+    <input type="text" id="r-paynote" class="full hide" placeholder="他の内容(例: 電子マネー・振込)">
+    <label class="f">商品と金額と科目 <span style="font-size:12px">(科目は、あとで分けてもOK)</span></label>
+    <div class="row" style="margin-bottom:6px"><span style="font-size:13px;color:var(--mu)">全部の科目をまとめて</span><select id="r-cat"><option value="">選ぶ</option><option value="食費">食費</option><option value="雑費">雑費</option><option value="未分け">未分け</option></select></div>
+    <div id="items"></div>
+    <button id="item-add" class="s">＋ 行を足す</button>
+    <label class="f">合計(円)</label>
+    <div class="row"><input type="number" id="r-total" inputmode="numeric" style="width:160px"><button id="total-calc" class="s">品目から計算</button></div>
+    <div id="sum-warn" class="warn hide"></div>
+    <label class="f">メモ(任意)</label>
+    <input type="text" id="r-memo" class="full">
+    <div class="row" style="margin-top:14px">
+      <button class="p" id="r-save">保存する</button>
+      <button id="r-clear">入力をやめる</button>
+    </div>
+    <div class="msg" id="save-msg"></div>
+  </div>
+</section>
+
+<section class="pane hide" id="pane-list">
+  <div class="card"><div style="font-size:14px;color:var(--mu)" id="list-title"></div><div class="tot" id="list-tot"></div><div id="list-cat"></div></div>
+  <div class="card" id="cash-card">
+    <div style="font-weight:700;margin-bottom:6px">現金残高の確認</div>
+    <div class="cash">
+      <span>前月からの繰越(円)</span><input type="number" id="c-open" inputmode="numeric">
+      <span>今月の入金・補充(円)</span><input type="number" id="c-in" inputmode="numeric" placeholder="0">
+      <span>今月の現金の支払</span><span class="v" id="c-spend"></span>
+      <span>計算上の残高</span><span class="v" id="c-calc"></span>
+      <span>実際に数えた現金(円)</span><input type="number" id="c-act" inputmode="numeric">
+    </div>
+    <div class="warn" id="c-diff" style="margin-bottom:0">数えた現金を入れると、合っているか分かります。</div>
+    <div style="font-size:12px;color:var(--mu);margin-top:6px">繰越は、空のままなら前の月の残高が自動で入ります。</div>
+  </div>
+  <div id="list"></div>
+  <div class="row noprint"><button id="print">この一覧を印刷する</button></div>
+</section>
+
+<section class="pane hide" id="pane-export">
+  <div class="card">
+    <div id="exp-title" style="font-weight:700;margin-bottom:6px"></div>
+    <p style="font-size:14px;color:var(--mu);margin-top:0">事業所ごとのシートと、事業所別の合計のシートが入ったExcelファイルを作ります。</p>
+    <div class="row">
+      <button class="p" id="x-all">全事業所のExcelを作る</button>
+      <button id="x-one">この事業所だけ</button>
+    </div>
+    <div class="msg" id="x-msg"></div>
+    <p style="font-size:13px;color:var(--mu)">※ この操作だけは、インターネットにつながっている必要があります。</p>
+  </div>
+</section>
+
+<section class="pane hide" id="pane-backup">
+  <div class="card">
+    <p style="margin-top:0;font-size:14px">記録は、この端末のこのブラウザの中だけに入っています。<b>週に1回はバックアップを保存</b>してください。端末を替えるとき・データが消えたときは、そのファイルで戻せます。</p>
+    <div class="row">
+      <button class="p" id="k-save">バックアップを保存する</button>
+      <button id="k-load">バックアップから戻す</button>
+    </div>
+    <input type="file" id="k-file" accept=".json,application/json" class="hide">
+    <div class="msg" id="k-msg"></div>
+    <div style="font-size:13px;color:var(--mu)" id="k-last"></div>
+  </div>
+</section>
+
+</main>
+
+<dialog id="dlg-office">
+  <h3 style="margin-top:0">事業所</h3>
+  <div id="of-list"></div>
+  <div class="ofrow"><input type="text" id="of-new" placeholder="新しい事業所の名前"><button id="of-add" class="p">追加</button></div>
+  <div class="msg err" id="of-msg"></div>
+  <div class="row" style="justify-content:flex-end"><button id="of-close">閉じる</button></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
+
+<script id="parser">
+/* レシートの文字から、日付・店名・品目・合計・支払方法を推測する。テストしやすいよう単独の関数にしてある */
+function parseReceipt(raw){
+  var t=String(raw||'')
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0xFEE0);})
+    .replace(/[￥円\\]\s*(?=\d)/g,'¥').replace(/，/g,',').replace(/．/g,'.').replace(/／/g,'/').replace(/：/g,':');
+  // OCRは「1,204」を「1.204」や「1 204」と読むことがある。3桁ずつの区切りは、カンマにそろえる
+  t=t.replace(/(^|[^\d.,])(\d{1,3})[.,](\d{3})(?![\d])/gm,'$1$2,$3');
+  t=t.replace(/([^\x00-\x7F])[ \t　]+(?=[^\x00-\x7F])/g,'$1');
+  var lines=t.split(/\r?\n/).map(function(s){return s.trim();}).filter(Boolean);
+  var out={date:'',store:'',total:0,items:[],pay:''};
+
+  function ok(y,m,d){y=+y;m=+m;d=+d;if(y<2000||y>2100||m<1||m>12||d<1||d>31)return '';return y+'-'+('0'+m).slice(-2)+'-'+('0'+d).slice(-2);}
+  var m;
+  if((m=t.match(/(20\d{2})\s*[年\/.\-]\s*(\d{1,2})\s*[月\/.\-]\s*(\d{1,2})/)))out.date=ok(m[1],m[2],m[3]);
+  if(!out.date&&(m=t.match(/令和\s*(\d{1,2})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})/)))out.date=ok(2018+ +m[1],m[2],m[3]);
+  if(!out.date&&(m=t.match(/\bR\s*(\d{1,2})[\/.](\d{1,2})[\/.](\d{1,2})/)))out.date=ok(2018+ +m[1],m[2],m[3]);
+  if(!out.date&&(m=t.match(/\b(2\d)[\/.](\d{1,2})[\/.](\d{1,2})\b/)))out.date=ok(2000+ +m[1],m[2],m[3]);
+
+  var NUM='(\\d{1,3}(?:,\\d{3})+|\\d{1,7})';
+  var STOP=/小計|合計|お預|預り|お釣|おつり|釣銭|釣り|現金|クレジット|カード|税|対象|点数|ポイント|TEL|電話|レジ|領収|発行|お買上|お会計|請求|支払|番号|登録|責任者|担当|様|年|月|日\s*\d|:\d{2}|〒|VISA|Visa|MASTER|JCB|AMEX|PayPay|Suica|PASMO|\*{3}|^T\d{6,}/;
+  var itemRe=new RegExp('^(.{2,}?)[\\s:]*[¥Y]?\\s*'+NUM+'\\s*(?:円)?\\s*[軽※*\\)\\(]*\\s*(?:\\d+%|\\d+)?$');
+  var i,ln;
+  for(i=0;i<lines.length;i++){
+    ln=lines[i];
+    if(STOP.test(ln))continue;
+    var im=ln.match(itemRe);
+    if(im){
+      var nm=im[1].replace(/[\s¥\\Y:*※]+$/,'').trim();
+      var amt=parseInt(im[2].replace(/,/g,''),10);
+      if(nm.length>=2&&!/^[\d\s.,¥\-]+$/.test(nm)&&amt>0)out.items.push({name:nm,amount:amt});
+    }
+  }
+
+  var tot=0;
+  var tre=new RegExp('(総合計|合計|お買上げ?|お買上|お会計|ご請求額|請求額)\\s*[¥Y]?\\s*'+NUM);
+  for(i=0;i<lines.length;i++){
+    ln=lines[i];
+    if(/小計/.test(ln)&&!/合計/.test(ln))continue;
+    if(/外税|税抜|税別/.test(ln))continue;
+    var tm=ln.match(tre);
+    if(tm){tot=parseInt(tm[2].replace(/,/g,''),10);break;}
+  }
+  if(!tot){
+    for(i=0;i<lines.length;i++){
+      var yn=lines[i].match(/¥\s*(\d{1,3}(?:,\d{3})+|\d{2,7})/);
+      if(yn&&!/お預|釣|おつり/.test(lines[i])){var v=parseInt(yn[1].replace(/,/g,''),10);if(v>tot)tot=v;}
+    }
+  }
+  out.total=tot;
+  // 合計の行が品目として混ざっていたら除く
+  if(tot){out.items=out.items.filter(function(it,idx){return !(it.amount===tot&&out.items.length>1&&idx===out.items.length-1&&it.name.length<=3);});}
+
+  var head=lines.slice(0,8),found='';
+  var BAD=/領収|レシート|TEL|電話|〒|\d{2,4}-\d{2,4}|ありがとう|http|登録番号|T\d{13}|^[\d\s\-\/.:]+$|\d{4}[\/.年]\d/;
+  for(i=0;i<head.length;i++){if(!BAD.test(head[i])&&/店|株式会社|有限会社|ストア|マート|薬局|ドラッグ|スーパー|ホームセンター|コンビニ|センター/.test(head[i])){found=head[i];break;}}
+  if(!found){for(i=0;i<head.length;i++){if(!BAD.test(head[i])&&head[i].length>=3){found=head[i];break;}}}
+  out.store=found.replace(/^[\s\-=*#]+|[\s\-=*#]+$/g,'').slice(0,40);
+
+  if(/クレジット|VISA|Visa|MASTER|JCB|AMEX|カード払|CREDIT/.test(t))out.pay='クレジット';
+  else if(/PayPay|ペイ|Suica|PASMO|iD|QUICPay|nanaco|WAON|楽天Edy|電子マネー|交通系/.test(t))out.pay='他';
+  else if(/現金|お預り|お預かり|お釣|おつり/.test(t))out.pay='現金';
+  return out;
+}
+</script>
+
+<script>
+(function(){
+'use strict';
+var KEY='kogichi-shukei-v1';
+function $(i){return document.getElementById(i);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function yen(n){return (Number(n)||0).toLocaleString('ja-JP');}
+function uid(){return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function today(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+
+var db=load();
+function load(){
+  try{var s=localStorage.getItem(KEY);if(s){var o=JSON.parse(s);if(o&&o.offices&&o.records){if(!o.cash)o.cash={};return o;}}}catch(e){}
+  return {offices:[{id:'o1',name:'本部'},{id:'o2',name:'事業所A'},{id:'o3',name:'事業所B'}],records:[],cur:'o1',lastBackup:'',cash:{}};
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(db));return true;}
+  catch(e){alert('保存できませんでした(この端末の保存場所がいっぱいか、使えない設定です)。バックアップを保存してから、もう一度試してください。');return false;}
+}
+function office(id){return db.offices.filter(function(o){return o.id===id;})[0];}
+function curOffice(){return office(db.cur)||db.offices[0];}
+
+/* ===== 画面の切り替え ===== */
+var tabs=document.querySelectorAll('#tabs button');
+function showTab(t){
+  Array.prototype.forEach.call(tabs,function(b){b.classList.toggle('on',b.getAttribute('data-t')===t);});
+  ['add','list','export','backup'].forEach(function(n){$('pane-'+n).classList.toggle('hide',n!==t);});
+  if(t==='list')renderList();
+  if(t==='export')renderExport();
+  if(t==='backup')renderBackup();
+}
+Array.prototype.forEach.call(tabs,function(b){b.addEventListener('click',function(){showTab(b.getAttribute('data-t'));});});
+
+/* ===== 事業所・月 ===== */
+function renderOffices(){
+  var s=$('office');s.innerHTML='';
+  db.offices.forEach(function(o){var op=document.createElement('option');op.value=o.id;op.textContent=o.name;s.appendChild(op);});
+  s.value=curOffice().id;db.cur=s.value;
+}
+$('office').addEventListener('change',function(){db.cur=this.value;save();clearForm();renderList();renderExport();});
+$('month').value=today().slice(0,7);
+$('month').addEventListener('change',function(){renderList();renderExport();});
+function curMonth(){return $('month').value||today().slice(0,7);}
+
+$('office-edit').addEventListener('click',function(){renderOfficeDlg();$('dlg-office').showModal();});
+$('of-close').addEventListener('click',function(){$('dlg-office').close();renderOffices();renderList();});
+function renderOfficeDlg(){
+  var box=$('of-list');box.innerHTML='';$('of-msg').textContent='';
+  db.offices.forEach(function(o){
+    var r=document.createElement('div');r.className='ofrow';
+    var inp=document.createElement('input');inp.type='text';inp.value=o.name;
+    var sv=document.createElement('button');sv.className='s';sv.textContent='名前を変える';
+    var del=document.createElement('button');del.className='s d';del.textContent='削除';
+    sv.addEventListener('click',function(){var v=inp.value.trim();if(!v){$('of-msg').textContent='名前を入れてください。';return;}if(db.offices.some(function(x){return x.id!==o.id&&x.name===v;})){$('of-msg').textContent='同じ名前の事業所があります。';return;}o.name=v;save();renderOfficeDlg();$('of-msg').textContent='';});
+    del.addEventListener('click',function(){
+      if(db.offices.length<=1){$('of-msg').textContent='事業所は1つ以上必要です。';return;}
+      if(db.records.some(function(x){return x.officeId===o.id;})){$('of-msg').textContent='「'+o.name+'」には記録が入っているので、削除できません(名前の変更はできます)。';return;}
+      if(!confirm('「'+o.name+'」を削除します。よろしいですか？'))return;
+      db.offices=db.offices.filter(function(x){return x.id!==o.id;});if(db.cur===o.id)db.cur=db.offices[0].id;save();renderOfficeDlg();
+    });
+    r.appendChild(inp);r.appendChild(sv);r.appendChild(del);box.appendChild(r);
+  });
+}
+$('of-add').addEventListener('click',function(){
+  var v=$('of-new').value.trim();if(!v){$('of-msg').textContent='名前を入れてください。';return;}
+  if(db.offices.some(function(x){return x.name===v;})){$('of-msg').textContent='同じ名前の事業所があります。';return;}
+  db.offices.push({id:'o'+Date.now().toString(36),name:v});$('of-new').value='';save();renderOfficeDlg();
+});
+
+/* ===== 入力フォーム ===== */
+var editingId=null,totalTouched=false;
+function payVal(){var r=document.querySelector('input[name=pay]:checked');return r?r.value:'現金';}
+function setPay(v){var r=document.querySelector('input[name=pay][value="'+v+'"]');if(r)r.checked=true;$('r-paynote').classList.toggle('hide',payVal()!=='他');}
+Array.prototype.forEach.call(document.querySelectorAll('input[name=pay]'),function(r){r.addEventListener('change',function(){$('r-paynote').classList.toggle('hide',payVal()!=='他');});});
+
+function itemRow(name,amount,cat){
+  var d=document.createElement('div');d.className='item';
+  d.innerHTML='<input type="text" class="in-name" placeholder="商品名"><input type="number" class="in-amt" inputmode="numeric" placeholder="金額"><select class="in-cat" aria-label="科目"><option value="">科目</option><option value="食費">食費</option><option value="雑費">雑費</option></select><button class="s d" aria-label="この行を消す">×</button>';
+  d.querySelector('.in-cat').value=cat||'';
+  d.querySelector('.in-name').value=name||'';d.querySelector('.in-amt').value=amount===undefined||amount===null||amount===''?'':amount;
+  d.querySelector('.in-amt').addEventListener('input',onItemsChange);
+  d.querySelector('button').addEventListener('click',function(){d.remove();onItemsChange();});
+  $('items').appendChild(d);
+}
+function readItems(){
+  return Array.prototype.map.call($('items').querySelectorAll('.item'),function(d){return {name:d.querySelector('.in-name').value.trim(),cat:d.querySelector('.in-cat').value,amount:parseInt(d.querySelector('.in-amt').value,10)||0,raw:d.querySelector('.in-amt').value};})
+    .filter(function(x){return x.name||x.raw!=='';}).map(function(x){return {name:x.name,amount:x.amount,cat:x.cat};});
+}
+function sumItems(a){return a.reduce(function(s,x){return s+x.amount;},0);}
+function onItemsChange(){
+  if(!totalTouched){var s=sumItems(readItems());$('r-total').value=s?s:'';}
+  checkSum();
+}
+function checkSum(){
+  var its=readItems(),s=sumItems(its),t=parseInt($('r-total').value,10)||0,w=$('sum-warn');
+  if(its.length&&t&&s!==t){w.textContent='品目の合計は '+yen(s)+'円、合計は '+yen(t)+'円で、違います。保存するときに、差額の行を足すか聞きます。';w.classList.remove('hide');}
+  else w.classList.add('hide');
+}
+$('r-total').addEventListener('input',function(){totalTouched=true;checkSum();});
+$('total-calc').addEventListener('click',function(){totalTouched=false;$('r-total').value=sumItems(readItems())||'';checkSum();});
+$('item-add').addEventListener('click',function(){itemRow('','','');});
+$('r-cat').addEventListener('change',function(){
+  var v=this.value;if(!v)return;
+  Array.prototype.forEach.call($('items').querySelectorAll('.in-cat'),function(s){s.value=v==='未分け'?'':v;});
+});
+
+function clearForm(){
+  editingId=null;totalTouched=false;
+  $('r-date').value=today();$('r-store').value='';$('r-total').value='';$('r-memo').value='';$('r-paynote').value='';
+  $('items').innerHTML='';itemRow('','','');$('r-cat').value='';setPay('現金');
+  $('sum-warn').classList.add('hide');$('edit-note').classList.add('hide');$('save-msg').textContent='';
+  $('ocr-msg').textContent='';$('ocr-raw').classList.add('hide');$('r-save').textContent='保存する';
+}
+$('r-clear').addEventListener('click',clearForm);
+
+$('r-save').addEventListener('click',function(){
+  var date=$('r-date').value,store=$('r-store').value.trim(),its=readItems(),total=parseInt($('r-total').value,10)||0;
+  var msg=$('save-msg');msg.className='msg err';
+  if(!date){msg.textContent='日付を入れてください。';return;}
+  if(!store&&!its.length){msg.textContent='店名か商品を入れてください。';return;}
+  var s=sumItems(its);
+  if(!total)total=s;
+  if(!total){msg.textContent='金額を入れてください。';return;}
+  if(!its.length)its=[{name:'',amount:total,cat:($('r-cat').value==='未分け'?'':$('r-cat').value)}];
+  else if(s!==total){
+    if(!confirm('品目の合計は '+yen(s)+'円、合計は '+yen(total)+'円です。\n差額 '+yen(total-s)+'円を「差額」の行として足して保存しますか？\n(「キャンセル」で、入力にもどります)'))return;
+    its.push({name:'(差額・税など)',amount:total-s,cat:its[0].cat||''});
+  }
+  var rec={id:editingId||uid(),officeId:db.cur,date:date,store:store,items:its,total:total,pay:payVal(),payNote:payVal()==='他'?$('r-paynote').value.trim():'',memo:$('r-memo').value.trim(),at:Date.now()};
+  var idx=db.records.map(function(r){return r.id;}).indexOf(rec.id);
+  var prev=db.records.slice();
+  if(idx>=0)db.records[idx]=rec;else db.records.push(rec);
+  if(!save()){db.records=prev;return;}
+  var wasEdit=!!editingId;
+  clearForm();
+  msg.className='msg';msg.textContent=(wasEdit?'直しました。':'保存しました。')+' 続けて入力できます。';
+  $('month').value=date.slice(0,7);
+});
+
+/* ===== 一覧 ===== */
+function monthRecs(officeId,ym){
+  return db.records.filter(function(r){return r.officeId===officeId&&r.date.slice(0,7)===ym;}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:a.at-b.at;});
+}
+function totals(recs){var t={all:0,'現金':0,'クレジット':0,'他':0,n:recs.length};recs.forEach(function(r){t.all+=r.total;t[r.pay]=(t[r.pay]||0)+r.total;});return t;}
+var CATS=['食費','雑費',''];
+function catName(c){return c||'未分け';}
+function catTotals(recs){
+  var m={'現金':{},'クレジット':{},'他':{}};
+  recs.forEach(function(r){var p=m[r.pay]||(m[r.pay]={});r.items.forEach(function(i){var c=i.cat||'';p[c]=(p[c]||0)+i.amount;});});
+  return m;
+}
+function catTableHtml(recs){
+  var m=catTotals(recs),col={'食費':0,'雑費':0,'':0},all=0;
+  var h='<table class="ct"><tr><th>支払方法＼科目</th><th>食費</th><th>雑費</th><th>未分け</th><th>計</th></tr>';
+  ['現金','クレジット','他'].forEach(function(p){
+    var row=0,cells='';
+    CATS.forEach(function(c){var v=(m[p]||{})[c]||0;row+=v;col[c]+=v;cells+='<td>'+yen(v)+'</td>';});
+    all+=row;h+='<tr><td>'+p+'</td>'+cells+'<td><b>'+yen(row)+'</b></td></tr>';
+  });
+  h+='<tr><th>計</th>'+CATS.map(function(c){return '<th>'+yen(col[c])+'</th>';}).join('')+'<th>'+yen(all)+'</th></tr></table>';
+  return h;
+}
+function cashRec(oid,ym){return (db.cash&&db.cash[oid]&&db.cash[oid][ym])||{};}
+function prevYm(ym){var y=+ym.slice(0,4),m=+ym.slice(5)-1;if(!m){m=12;y--;}return y+'-'+('0'+m).slice(-2);}
+function cashSpend(oid,ym){return monthRecs(oid,ym).filter(function(r){return r.pay==='現金';}).reduce(function(s,r){return s+r.total;},0);}
+function openBal(oid,ym,d){var c=cashRec(oid,ym);if(c.open!=null)return c.open;if((d||0)>=24)return 0;return closeBal(oid,prevYm(ym),(d||0)+1);}
+function closeBal(oid,ym,d){return openBal(oid,ym,d)+(cashRec(oid,ym).inc||0)-cashSpend(oid,ym);}
+function cashInfo(oid,ym){var c=cashRec(oid,ym),o=openBal(oid,ym),i=c.inc||0,sp=cashSpend(oid,ym),calc=o+i-sp,act=c.act==null?null:c.act;return {open:o,inc:i,spend:sp,calc:calc,act:act,diff:act==null?null:act-calc,manualOpen:c.open!=null};}
+function renderCash(){
+  var o=curOffice(),ym=curMonth(),c=cashRec(o.id,ym),info=cashInfo(o.id,ym);
+  $('c-open').value=c.open==null?'':c.open;
+  $('c-open').placeholder='自動: '+yen(closeBal(o.id,prevYm(ym),1));
+  $('c-in').value=c.inc?c.inc:'';
+  $('c-act').value=c.act==null?'':c.act;
+  updateCash();
+}
+function updateCash(){
+  var o=curOffice(),ym=curMonth(),info=cashInfo(o.id,ym);
+  $('c-spend').textContent=yen(info.spend)+'円';
+  $('c-calc').textContent=yen(info.calc)+'円';
+  var d=$('c-diff');
+  if(info.act==null){d.textContent='数えた現金を入れると、合っているか分かります。';d.style.background='var(--amb)';}
+  else if(info.diff===0){d.textContent='合っています。(残高 '+yen(info.calc)+'円)';d.style.background='var(--gl)';}
+  else{d.textContent='数えた現金のほうが '+yen(Math.abs(info.diff))+'円'+(info.diff>0?'多い':'少ない')+'です。レシートの入れ忘れや、入力の間違いがないか見てください。';d.style.background='var(--amb)';}
+}
+function saveCash(){
+  var o=curOffice(),ym=curMonth();
+  function n(id){var v=$(id).value;return v===''?null:(parseInt(v,10)||0);}
+  var rec={open:n('c-open'),inc:n('c-in')||0,act:n('c-act')};
+  var prev=JSON.stringify(db.cash);
+  db.cash[o.id]=db.cash[o.id]||{};db.cash[o.id][ym]=rec;
+  if(!save()){db.cash=JSON.parse(prev);renderCash();return;}
+  updateCash();
+}
+['c-open','c-in','c-act'].forEach(function(id){$(id).addEventListener('input',saveCash);});
+function renderList(){
+  var o=curOffice(),ym=curMonth(),recs=monthRecs(o.id,ym),t=totals(recs);
+  $('list-title').textContent=o.name+'　'+ym.replace('-','年')+'月　'+recs.length+'件';
+  $('list-tot').innerHTML='<div>合計<b>'+yen(t.all)+'</b></div><div>現金<b>'+yen(t['現金'])+'</b></div><div>クレジット<b>'+yen(t['クレジット'])+'</b></div><div>他<b>'+yen(t['他'])+'</b></div>';
+  $('list-cat').innerHTML=catTableHtml(recs);renderCash();
+  var box=$('list');box.innerHTML='';
+  if(!recs.length){box.innerHTML='<div class="card" style="color:var(--mu)">この月の記録はまだありません。</div>';return;}
+  recs.forEach(function(r){
+    var c=document.createElement('div');c.className='card rec';
+    var names=r.items.map(function(i){return i.name?i.name+(i.cat?'('+i.cat+')':''):'';}).filter(Boolean).join('、');
+    c.innerHTML='<div class="top"><span>'+esc(r.date.slice(5).replace('-','/'))+'　'+esc(r.store||'(店名なし)')+'<span class="pill">'+esc(r.pay==='他'&&r.payNote?'他:'+r.payNote:r.pay)+'</span></span><span>'+yen(r.total)+'円</span></div><div class="sub">'+esc(names||'(商品名なし)')+(r.memo?'　メモ: '+esc(r.memo):'')+'</div>';
+    c.addEventListener('click',function(){editRecord(r.id);});
+    box.appendChild(c);
+  });
+}
+function editRecord(id){
+  var r=db.records.filter(function(x){return x.id===id;})[0];if(!r)return;
+  if(r.officeId!==db.cur){db.cur=r.officeId;renderOffices();}
+  showTab('add');clearForm();editingId=id;totalTouched=true;
+  $('r-date').value=r.date;$('r-store').value=r.store;$('r-memo').value=r.memo||'';
+  $('items').innerHTML='';r.items.forEach(function(i){itemRow(i.name,i.amount,i.cat);});
+  $('r-total').value=r.total;setPay(r.pay);$('r-paynote').value=r.payNote||'';
+  $('r-save').textContent='直して保存する';
+  var n=$('edit-note');n.innerHTML='この記録を直しています。<button class="s d" id="r-del" style="margin-left:8px">この記録を消す</button>';n.classList.remove('hide');
+  $('r-del').addEventListener('click',function(){
+    if(!confirm('この記録を消します(元に戻せません)。よろしいですか？'))return;
+    var prev=db.records.slice();db.records=db.records.filter(function(x){return x.id!==id;});
+    if(!save()){db.records=prev;return;}clearForm();showTab('list');
+  });
+  window.scrollTo(0,0);
+}
+$('print').addEventListener('click',function(){window.print();});
+
+/* ===== Excel書き出し ===== */
+function renderExport(){var ym=curMonth();$('exp-title').textContent=ym.replace('-','年')+'月分';$('x-msg').textContent='';}
+function sheetName(n,used){var s=String(n).replace(/[\[\]:*?\/\\]/g,'_').slice(0,28)||'事業所',b=s,k=2;while(used[s]){s=b+'_'+k++;}used[s]=1;return s;}
+function buildExcel(offices,ym){
+  var wb=new ExcelJS.Workbook();wb.creator='小口集計';
+  var used={'事業所別合計':1},HEAD={type:'pattern',pattern:'solid',fgColor:{argb:'FF2F7D6D'}},TH={bold:true,color:{argb:'FFFFFFFF'}},BD={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}};
+  var ymLabel=ym.replace('-','年')+'月';
+  var sum=wb.addWorksheet('事業所別合計');
+  sum.columns=[{width:22},{width:8},{width:14},{width:14},{width:14},{width:14}];
+  sum.addRow([ymLabel+'　小口集計(事業所別)']).font={bold:true,size:14};sum.addRow([]);
+  var hr=sum.addRow(['事業所','件数','現金','クレジット','他','合計']);hr.eachCell(function(c){c.fill=HEAD;c.font=TH;c.border=BD;});
+  var G={n:0,all:0,'現金':0,'クレジット':0,'他':0};
+  offices.forEach(function(o){
+    var recs=monthRecs(o.id,ym),t=totals(recs);
+    var r=sum.addRow([o.name,t.n,t['現金'],t['クレジット'],t['他'],t.all]);r.eachCell(function(c,i){c.border=BD;if(i>1)c.numFmt='#,##0';});
+    G.n+=t.n;G.all+=t.all;G['現金']+=t['現金'];G['クレジット']+=t['クレジット'];G['他']+=t['他'];
+  });
+  var gr=sum.addRow(['全体',G.n,G['現金'],G['クレジット'],G['他'],G.all]);gr.eachCell(function(c,i){c.font={bold:true};c.border=BD;if(i>1)c.numFmt='#,##0';});
+  sum.addRow([]);sum.addRow(['科目別(全支払方法)']).font={bold:true};
+  var h2=sum.addRow(['事業所','食費','雑費','未分け','','合計']);h2.eachCell(function(c){c.fill=HEAD;c.font=TH;c.border=BD;});
+  var C2={'食費':0,'雑費':0,'':0};
+  offices.forEach(function(o){
+    var m=catTotals(monthRecs(o.id,ym)),v={'食費':0,'雑費':0,'':0};
+    Object.keys(m).forEach(function(p){CATS.forEach(function(c){v[c]+=m[p][c]||0;});});
+    CATS.forEach(function(c){C2[c]+=v[c];});
+    var r=sum.addRow([o.name,v['食費'],v['雑費'],v[''],'',v['食費']+v['雑費']+v['']]);r.eachCell(function(c,i){c.border=BD;if(i>1)c.numFmt='#,##0';});
+  });
+  var g2=sum.addRow(['全体',C2['食費'],C2['雑費'],C2[''],'',C2['食費']+C2['雑費']+C2['']]);g2.eachCell(function(c,i){c.font={bold:true};c.border=BD;if(i>1)c.numFmt='#,##0';});
+  sum.addRow([]);sum.addRow(['現金残高の確認']).font={bold:true};
+  var h3=sum.addRow(['事業所','前月繰越','入金・補充','現金の支払','計算上の残高','数えた現金','差額']);h3.eachCell(function(c){c.fill=HEAD;c.font=TH;c.border=BD;});
+  sum.getColumn(7).width=14;
+  offices.forEach(function(o){
+    var k=cashInfo(o.id,ym);
+    var r=sum.addRow([o.name,k.open,k.inc,k.spend,k.calc,k.act==null?'(未入力)':k.act,k.diff==null?'':k.diff]);r.eachCell(function(c,i){c.border=BD;if(i>1)c.numFmt='#,##0';});
+  });
+  offices.forEach(function(o){
+    var ws=wb.addWorksheet(sheetName(o.name,used)),recs=monthRecs(o.id,ym),t=totals(recs);
+    ws.columns=[{width:12},{width:24},{width:30},{width:10},{width:14},{width:14},{width:22}];
+    ws.addRow([o.name+'　'+ymLabel+'　小口集計']).font={bold:true,size:14};ws.addRow([]);
+    var h=ws.addRow(['日付','店名','商品','科目','金額','支払方法','メモ']);h.eachCell(function(c){c.fill=HEAD;c.font=TH;c.border=BD;});
+    ws.views=[{state:'frozen',ySplit:3}];
+    recs.forEach(function(r){
+      r.items.forEach(function(it,idx){
+        var row=ws.addRow([idx===0?r.date:'',idx===0?r.store:'',it.name,it.cat||'',it.amount,idx===0?(r.pay==='他'&&r.payNote?'他('+r.payNote+')':r.pay):'',idx===0?r.memo:'']);
+        row.eachCell({includeEmpty:true},function(c,i){c.border=BD;if(i===5)c.numFmt='#,##0';});
+      });
+    });
+    ws.addRow([]);
+    var m=catTotals(recs);
+    var ch=ws.addRow(['','支払方法＼科目','食費','雑費','未分け','計']);ch.eachCell(function(c,i){if(i>1){c.fill=HEAD;c.font=TH;c.border=BD;}});
+    var col={'食費':0,'雑費':0,'':0},all=0;
+    ['現金','クレジット','他'].forEach(function(p){
+      var rw=0,vals=CATS.map(function(c){var v=(m[p]||{})[c]||0;rw+=v;col[c]+=v;return v;});all+=rw;
+      var row=ws.addRow(['',p].concat(vals,[rw]));row.eachCell(function(c,i){if(i>1){c.border=BD;if(i>2)c.numFmt='#,##0';}});
+    });
+    var tr=ws.addRow(['','計',col['食費'],col['雑費'],col[''],all]);tr.eachCell(function(c,i){if(i>1){c.font={bold:true};c.border=BD;if(i>2)c.numFmt='#,##0';}});
+    ws.addRow([]);
+    var k=cashInfo(o.id,ym);
+    ws.addRow(['','現金残高の確認']).getCell(2).font={bold:true};
+    [['前月繰越',k.open],['入金・補充',k.inc],['現金の支払(−)',k.spend],['計算上の残高',k.calc],['数えた現金',k.act==null?'(未入力)':k.act],['差額(数えた−計算)',k.diff==null?'':k.diff]].forEach(function(p){
+      var row=ws.addRow(['',p[0],p[1]]);row.getCell(3).numFmt='#,##0';row.getCell(3).alignment={horizontal:'right'};
+    });
+  });
+  return wb;
+}
+function download(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);}
+function doExport(offices,label){
+  var m=$('x-msg');m.className='msg';
+  if(typeof ExcelJS==='undefined'){m.className='msg err';m.textContent='Excelを作る部品を読み込めませんでした。インターネットにつないで、もう一度押してください。';return;}
+  var ym=curMonth();
+  if(!offices.some(function(o){return monthRecs(o.id,ym).length;})){m.className='msg err';m.textContent='この月の記録がありません。';return;}
+  m.textContent='作っています…';
+  buildExcel(offices,ym).xlsx.writeBuffer().then(function(buf){
+    download(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'小口集計_'+ym+'_'+label+'.xlsx');
+    m.textContent='作りました。ダウンロードを確かめてください。';
+  }).catch(function(e){m.className='msg err';m.textContent='作れませんでした: '+e.message;});
+}
+$('x-all').addEventListener('click',function(){doExport(db.offices,'全事業所');});
+$('x-one').addEventListener('click',function(){doExport([curOffice()],curOffice().name);});
+
+/* ===== バックアップ ===== */
+function renderBackup(){$('k-last').textContent=db.lastBackup?'最後に保存した日: '+db.lastBackup:'まだバックアップを保存していません。';$('k-msg').textContent='';}
+$('k-save').addEventListener('click',function(){
+  db.lastBackup=today();
+  var ok=save();
+  download(new Blob([JSON.stringify({app:'kogichi-shukei',v:1,data:db})],{type:'application/json'}),'小口集計バックアップ_'+today()+'.json');
+  $('k-msg').className='msg';$('k-msg').textContent=ok?'保存しました。ダウンロードを確かめてください。':'ファイルは作りましたが、日付を記録できませんでした。';renderBackup();
+});
+$('k-load').addEventListener('click',function(){$('k-file').click();});
+$('k-file').addEventListener('change',function(){
+  var f=this.files[0];this.value='';if(!f)return;
+  var rd=new FileReader();rd.onload=function(){
+    var m=$('k-msg');m.className='msg err';
+    try{
+      var o=JSON.parse(rd.result);
+      if(!o||o.app!=='kogichi-shukei'||!o.data||!Array.isArray(o.data.offices)||!Array.isArray(o.data.records)){m.textContent='このアプリのバックアップファイルではありません。何も変えていません。';return;}
+      if(!confirm('いまの記録(事業所'+db.offices.length+'件・記録'+db.records.length+'件)を、バックアップの内容(事業所'+o.data.offices.length+'件・記録'+o.data.records.length+'件)に置き換えます。元に戻せません。よろしいですか？'))return;
+      var prev=db;db=o.data;if(!db.cash)db.cash={};if(!db.cur||!office(db.cur))db.cur=db.offices[0].id;
+      if(!save()){db=prev;return;}
+      renderOffices();clearForm();m.className='msg';m.textContent='戻しました。';
+    }catch(e){m.textContent='ファイルを読めませんでした。何も変えていません。';}
+  };rd.readAsText(f);
+});
+
+/* ===== レシートの読み取り ===== */
+function setOcr(t,err){var m=$('ocr-msg');m.className='msg'+(err?' err':'');m.textContent=t;}
+function prepImage(file){
+  return (window.createImageBitmap?createImageBitmap(file,{imageOrientation:'from-image'}):Promise.reject()).catch(function(){
+    return new Promise(function(res,rej){var im=new Image();im.onload=function(){res(im);};im.onerror=rej;im.src=URL.createObjectURL(file);});
+  }).then(function(img){
+    var w=img.width||img.naturalWidth,h=img.height||img.naturalHeight,sc=Math.min(1,1800/Math.max(w,h));
+    var c=document.createElement('canvas');c.width=Math.round(w*sc);c.height=Math.round(h*sc);
+    var x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+    var d=x.getImageData(0,0,c.width,c.height),p=d.data,i,g,min=255,max=0;
+    for(i=0;i<p.length;i+=4){g=0.299*p[i]+0.587*p[i+1]+0.114*p[i+2];p[i]=g;if(g<min)min=g;if(g>max)max=g;}
+    var span=Math.max(40,max-min);
+    for(i=0;i<p.length;i+=4){g=(p[i]-min)*255/span;g=g<0?0:g>255?255:g;p[i]=p[i+1]=p[i+2]=g;}
+    x.putImageData(d,0,0);return c;
+  });
+}
+var busy=false;
+function readReceipt(file){
+  if(!file||busy)return;
+  if(typeof Tesseract==='undefined'){setOcr('読み取りの部品を読み込めませんでした。インターネットにつないで、ページを開き直してください。手で入力もできます。',true);return;}
+  busy=true;setOcr('写真を準備しています…');
+  var worker=null;
+  prepImage(file).then(function(canvas){
+    setOcr('読み取っています…(最初の1回は、読み取り用のデータを取り込むので時間がかかります)');
+    return Tesseract.createWorker('jpn',1,{logger:function(m){if(m.status==='recognizing text')setOcr('読み取っています… '+Math.round(m.progress*100)+'%');}}).then(function(w){
+      worker=w;return w.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'1'});
+    }).then(function(){return worker.recognize(canvas);});
+  }).then(function(r){
+    var text=r.data.text||'',p=parseReceipt(text);
+    $('ocr-text').textContent=text;$('ocr-raw').classList.remove('hide');
+    if(p.date)$('r-date').value=p.date;
+    if(p.store)$('r-store').value=p.store;
+    if(p.pay)setPay(p.pay);
+    $('items').innerHTML='';
+    if(p.items.length)p.items.forEach(function(i){itemRow(i.name,i.amount);});else itemRow('','');
+    totalTouched=!!p.total;$('r-total').value=p.total||sumItems(p.items)||'';
+    checkSum();
+    var got=[p.date?'日付':'',p.store?'店名':'',p.items.length?'商品'+p.items.length+'行':'',p.total?'合計':''].filter(Boolean);
+    setOcr(got.length?'読み取れたところ: '+got.join('・')+'。内容を見て、直してください。':'うまく読み取れませんでした。明るい場所で、レシート全体がまっすぐ入るように撮り直すか、手で入力してください。',!got.length);
+    window.scrollTo(0,document.getElementById('r-date').getBoundingClientRect().top+window.scrollY-120);
+  }).catch(function(e){
+    setOcr('読み取れませんでした。インターネットにつながっているか確かめてください。手で入力もできます。('+(e&&e.message?e.message:'エラー')+')',true);
+  }).then(function(){busy=false;if(worker)try{worker.terminate();}catch(e){}});
+}
+$('b-shoot').addEventListener('click',function(){$('f-shoot').click();});
+$('b-pick').addEventListener('click',function(){$('f-pick').click();});
+$('f-shoot').addEventListener('change',function(){var f=this.files[0];this.value='';readReceipt(f);});
+$('f-pick').addEventListener('change',function(){var f=this.files[0];this.value='';readReceipt(f);});
+
+/* ===== 起動 ===== */
+renderOffices();clearForm();
+window.__kogichi={parseReceipt:parseReceipt,readReceipt:readReceipt,getDb:function(){return db;},save:save};
+})();
+</script>
+</body>
+</html>
