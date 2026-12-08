@@ -37,6 +37,8 @@ table.ct{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
 table.ct th,table.ct td{border:1px solid var(--bd);padding:4px 6px;text-align:right}
 table.ct th{background:var(--gl);font-weight:700}
 table.ct td:first-child,table.ct th:first-child{text-align:left}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.chip{border:1px solid var(--g);background:#fff;color:var(--g);border-radius:18px;padding:4px 12px;min-height:38px;font-size:14px}
 .cash{display:grid;grid-template-columns:1fr 130px;gap:6px 10px;align-items:center;font-size:14px}
 .cash input{width:100%}
 .cash .v{text-align:right;font-weight:700}
@@ -73,7 +75,8 @@ dialog{border:1px solid var(--bd);border-radius:12px;max-width:92vw;width:440px}
 
 <section class="pane" id="pane-add">
   <div class="card">
-    <div class="row">
+    <details id="photo-box" style="margin-top:0"><summary style="font-size:14px">写真で読み取る(ためし機能・まちがえやすいです)</summary>
+    <div class="row" style="margin-top:8px">
       <button class="p" id="b-shoot">レシートを撮る</button>
       <button id="b-pick">写真を選ぶ</button>
     </div>
@@ -82,13 +85,16 @@ dialog{border:1px solid var(--bd);border-radius:12px;max-width:92vw;width:440px}
     <div class="msg" id="ocr-msg"></div>
     <div style="font-size:13px;color:var(--mu)">読み取りは目安です。かならず内容を見て、直してください。撮らずに、下に手で入力もできます。画像は保存しません。</div>
     <details id="ocr-raw" class="hide"><summary>読み取った文字を見る</summary><pre id="ocr-text"></pre></details>
+    </details>
   </div>
   <div class="card">
     <div id="edit-note" class="warn hide"></div>
     <label class="f">日付</label>
     <input type="date" id="r-date" class="full">
     <label class="f">店名</label>
-    <input type="text" id="r-store" class="full" placeholder="例: ○○ドラッグ">
+    <div id="store-chips" class="chips"></div>
+    <input type="text" id="r-store" class="full" placeholder="よく行く店を押すか、ここに入力" list="dl-store">
+    <datalist id="dl-store"></datalist><datalist id="dl-item"></datalist>
     <label class="f">支払方法</label>
     <div class="radios" id="r-pay">
       <label><input type="radio" name="pay" value="現金" checked> 現金</label>
@@ -98,6 +104,8 @@ dialog{border:1px solid var(--bd);border-radius:12px;max-width:92vw;width:440px}
     <input type="text" id="r-paynote" class="full hide" placeholder="他の内容(例: 電子マネー・振込)">
     <label class="f">商品と金額と科目 <span style="font-size:12px">(科目は、あとで分けてもOK)</span></label>
     <div class="row" style="margin-bottom:6px"><span style="font-size:13px;color:var(--mu)">全部の科目をまとめて</span><select id="r-cat"><option value="">選ぶ</option><option value="食費">食費</option><option value="雑費">雑費</option><option value="未分け">未分け</option></select></div>
+    <div style="font-size:13px;color:var(--mu)">よく買うもの(押すと、金額と科目つきで追加)</div>
+    <div id="item-chips" class="chips"></div>
     <div id="items"></div>
     <button id="item-add" class="s">＋ 行を足す</button>
     <label class="f">合計(円)</label>
@@ -311,10 +319,37 @@ function payVal(){var r=document.querySelector('input[name=pay]:checked');return
 function setPay(v){var r=document.querySelector('input[name=pay][value="'+v+'"]');if(r)r.checked=true;$('r-paynote').classList.toggle('hide',payVal()!=='他');}
 Array.prototype.forEach.call(document.querySelectorAll('input[name=pay]'),function(r){r.addEventListener('change',function(){$('r-paynote').classList.toggle('hide',payVal()!=='他');});});
 
+function freqs(kind){
+  var recs=db.records.filter(function(r){return r.officeId===db.cur;});if(!recs.length)recs=db.records;
+  var m={};
+  recs.slice().sort(function(a,b){return a.at-b.at;}).forEach(function(r){
+    if(kind==='store'){if(!r.store)return;var e=m[r.store]||(m[r.store]={name:r.store,n:0});e.n++;e.pay=r.pay;e.payNote=r.payNote||'';}
+    else r.items.forEach(function(i){if(!i.name||i.name==='(差額・税など)')return;var e=m[i.name]||(m[i.name]={name:i.name,n:0});e.n++;e.amount=i.amount;e.cat=i.cat||'';});
+  });
+  return Object.keys(m).map(function(k){return m[k];}).sort(function(a,b){return b.n-a.n;});
+}
+function chip(box,label,fn){var b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.addEventListener('click',fn);box.appendChild(b);}
+function renderChips(){
+  var st=freqs('store'),it=freqs('item'),sb=$('store-chips'),ib=$('item-chips');sb.innerHTML='';ib.innerHTML='';
+  st.slice(0,8).forEach(function(e){chip(sb,e.name,function(){$('r-store').value=e.name;setPay(e.pay||'現金');$('r-paynote').value=e.payNote||'';});});
+  it.slice(0,12).forEach(function(e){chip(ib,e.name,function(){
+    var rows=$('items').querySelectorAll('.item'),last=rows[rows.length-1],row;
+    if(last&&!last.querySelector('.in-name').value&&last.querySelector('.in-amt').value==='')row=last;
+    else{itemRow('','','');rows=$('items').querySelectorAll('.item');row=rows[rows.length-1];}
+    row.querySelector('.in-name').value=e.name;row.querySelector('.in-amt').value=e.amount;row.querySelector('.in-cat').value=e.cat||'';onItemsChange();
+  });});
+  $('dl-store').innerHTML=st.map(function(e){return '<option value="'+esc(e.name)+'">';}).join('');
+  $('dl-item').innerHTML=it.map(function(e){return '<option value="'+esc(e.name)+'">';}).join('');
+}
 function itemRow(name,amount,cat){
   var d=document.createElement('div');d.className='item';
-  d.innerHTML='<input type="text" class="in-name" placeholder="商品名"><input type="number" class="in-amt" inputmode="numeric" placeholder="金額"><select class="in-cat" aria-label="科目"><option value="">科目</option><option value="食費">食費</option><option value="雑費">雑費</option></select><button class="s d" aria-label="この行を消す">×</button>';
+  d.innerHTML='<input type="text" class="in-name" placeholder="商品名" list="dl-item"><input type="number" class="in-amt" inputmode="numeric" placeholder="金額"><select class="in-cat" aria-label="科目"><option value="">科目</option><option value="食費">食費</option><option value="雑費">雑費</option></select><button class="s d" aria-label="この行を消す">×</button>';
   d.querySelector('.in-cat').value=cat||'';
+  d.querySelector('.in-name').addEventListener('change',function(){
+    var nm=this.value.trim(),e=freqs('item').filter(function(x){return x.name===nm;})[0];if(!e)return;
+    var a=d.querySelector('.in-amt'),c=d.querySelector('.in-cat');
+    if(a.value==='')a.value=e.amount;if(!c.value)c.value=e.cat||'';onItemsChange();
+  });
   d.querySelector('.in-name').value=name||'';d.querySelector('.in-amt').value=amount===undefined||amount===null||amount===''?'':amount;
   d.querySelector('.in-amt').addEventListener('input',onItemsChange);
   d.querySelector('button').addEventListener('click',function(){d.remove();onItemsChange();});
@@ -347,7 +382,7 @@ function clearForm(){
   $('r-date').value=today();$('r-store').value='';$('r-total').value='';$('r-memo').value='';$('r-paynote').value='';
   $('items').innerHTML='';itemRow('','','');$('r-cat').value='';setPay('現金');
   $('sum-warn').classList.add('hide');$('edit-note').classList.add('hide');$('save-msg').textContent='';
-  $('ocr-msg').textContent='';$('ocr-raw').classList.add('hide');$('r-save').textContent='保存する';
+  $('ocr-msg').textContent='';$('ocr-raw').classList.add('hide');$('r-save').textContent='保存する';renderChips();
 }
 $('r-clear').addEventListener('click',clearForm);
 
