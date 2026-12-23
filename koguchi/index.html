@@ -247,6 +247,8 @@ function parseReceipt(raw){
 <script>
 (function(){
 'use strict';
+var TRIAL=true; /* trueでお試し版(Excel保存と印刷なし) */
+var BUY_URL='';
 var KEY='kogichi-shukei-v1';
 function $(i){return document.getElementById(i);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -497,7 +499,8 @@ function editRecord(id){
   });
   window.scrollTo(0,0);
 }
-$('print').addEventListener('click',function(){window.print();});
+$('print').addEventListener('click',function(){if(TRIAL){trialMsg();return;}window.print();});
+function trialMsg(){if(BUY_URL){if(confirm('お試し版では、Excel保存と印刷はできません。販売ページを開きますか？'))window.open(BUY_URL,'_blank');}else alert('お試し版では、Excel保存と印刷はできません。');}
 
 /* ===== Excel書き出し ===== */
 function renderExport(){var ym=curMonth();$('exp-title').textContent=ym.replace('-','年')+'月分';$('x-msg').textContent='';}
@@ -566,6 +569,7 @@ function buildExcel(offices,ym){
 }
 function download(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);}
 function doExport(offices,label){
+  if(TRIAL){trialMsg();return;}
   var m=$('x-msg');m.className='msg';
   if(typeof ExcelJS==='undefined'){m.className='msg err';m.textContent='Excelを作る部品を読み込めませんでした。インターネットにつないで、もう一度押してください。';return;}
   var ym=curMonth();
